@@ -140,12 +140,21 @@ fetch_and_advance_submodule() {
 
 # ---- 2. materialize the root from pristine upstream -------------------------
 
-# Copy every file upstream tracks into the root. ls-files never lists .git, so
-# the submodule's own gitfile is left untouched (a plain cp -a would clobber it).
+# Copy every regular file upstream tracks into the root. Nested submodules are
+# gitlinks (mode 160000): skip them instead of cp-ing a directory onto a path
+# that does not exist yet ("cp: -r not specified; omitting directory"). Their
+# contents flow through the parent repo's normal commit flow. `ls-files --stage`
+# prints "<mode> <sha> ...<TAB><path>"; column one (via awk '{print $1}') is the
+# filesystem mode. The submodule's own .git file is likewise never listed.
 materialize_root() {
-    local f
+    local f mode
     LOG "materializing root from upstream tracked files"
     while IFS= read -r f; do
+        [ -n "$f" ] || continue
+        mode="$(git -C "$UPSTREAM_PATH" ls-files --stage -- "$f" | awk '{print $1}')"
+        case "$mode" in
+            160000) continue ;;   # nested submodule: opaque boundary, not a real file
+        esac
         mkdir -p "$(dirname "$f")"
         cp -f "$UPSTREAM_PATH/$f" "$f"
     done < <(git -C "$UPSTREAM_PATH" ls-files)

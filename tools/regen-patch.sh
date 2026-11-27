@@ -158,15 +158,36 @@ find_max_patch_num() {
 
 # ---- baseline reconstruction ------------------------------------------------
 
-# Materialize pristine original-sources into <dest>: copy every file the submodule
-# tracks. ls-files never lists .git, so the submodule's own gitfile is untouched.
+# Print every FILE tracked in the upstream submodule whose mode is 100644
+# (regular files), one path per line. Nested submodules are gitlinks (mode
+# 160000); they are opaque boundaries here, so like the parent repo's own .git
+# they are skipped rather than flattened-copied into the baseline nor diffed as
+# flat patches. `ls-files --stage` prints "<mode> <sha> ...<TAB><path>", so the
+# path is everything after the first TAB and may safely contain spaces.
+tracked_files() {
+    local line path
+    while IFS= read -r line; do
+        [ -n "$line" ] || continue
+        case "${line%% *}" in
+            100644) : ;;
+            *)      continue ;;
+        esac
+        path="${line#*$'\t'}"
+        printf '%s\n' "$path"
+    done < <(git -C "$UPSTREAM_PATH" ls-files --stage)
+}
+
+# Materialize pristine original-sources into <dest>: copy every regular file the
+# submodule tracks. Gitlinks are excluded by tracked_files(), so only real files
+# land here and the submodule's own .git file is untouched (a plain cp -a would
+# clobber it).
 materialize_pristine() {
     local dest="$1" f
     while IFS= read -r f; do
         [ -n "$f" ] || continue
         mkdir -p "$dest/$(dirname "$f")"
         cp -f "$UPSTREAM_PATH/$f" "$dest/$f"
-    done < <(git -C "$UPSTREAM_PATH" ls-files)
+    done < <(tracked_files)
 }
 
 # Build the pre-patch baseline in <dest>: materialize pristine original-sources, then
@@ -315,10 +336,11 @@ main() {
         [ -f "$PATCH" ] || die "no such patch: $PATCH"
     fi
 
-    # Files carried over as patches = everything tracked in the pristine submodule.
-    # Deriving this from the submodule (not the patch headers) lets a patch freely
-    # gain or lose files on regen.
-    TARGET_FILES="$(git -C "$UPSTREAM_PATH" ls-files)"
+    # Files carried over as patches = every regular file tracked in the pristine
+    # submodule. Deriving this from the submodule (not the patch headers) lets a
+    # patch freely gain or lose files on regen; gitlinks are excluded via
+    # tracked_files().
+    TARGET_FILES="$(tracked_files)"
     [ -n "$TARGET_FILES" ] || die "no tracked files in $UPSTREAM_PATH — nothing to diff."
 
     # Where regenerated patches land: default is patches/ (each file rewrites its
