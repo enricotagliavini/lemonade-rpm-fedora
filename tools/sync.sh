@@ -155,6 +155,7 @@ materialize_root() {
         [ -n "$f" ] || continue
         case "$f" in
             README.md|*README.md) continue ;;   # maintained locally; never copied from upstream
+            .agents/*|.agents|.tito/*|.tito) continue ;;   # excluded: kept as local dirs, never carried from upstream
         esac
         mode="$(git -C "$UPSTREAM_PATH" ls-files --stage -- "$f" | awk '{print $1}')"
         case "$mode" in

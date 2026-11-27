@@ -253,6 +253,7 @@ emit_patches() {
         [ -n "$f" ] || continue
         case "$f" in
             README.md|*README.md) continue ;;   # maintained locally; never carried as a patch
+            .agents/*|.agents|.tito/*|.tito) continue ;;   # excluded: kept as local dirs, never carried as patches
         esac
         # Number: reuse an existing patch's prefix for this file, otherwise append
         # after the highest existing number. Only consume a new number once a patch
