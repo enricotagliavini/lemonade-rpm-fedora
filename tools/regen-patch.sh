@@ -173,6 +173,13 @@ tracked_files() {
             *)      continue ;;
         esac
         path="${line#*$'\t'}"
+        # Exclude directories this fork keeps as plain local dirs rather than
+        # carrying over from upstream: `.agents/` (its bundled skill doesn't
+        # apply here) and `.tito/` (repo management handled elsewhere). They live
+        # in the upstream index but must never enter the baseline nor become a patch.
+        case "$path" in
+            .agents/*|.agents|.tito/*|.tito) continue ;;
+        esac
         printf '%s\n' "$path"
     done < <(git -C "$UPSTREAM_PATH" ls-files --stage)
 }
