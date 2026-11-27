@@ -251,6 +251,9 @@ emit_patches() {
     skipped_new=0
     for f in $TARGET_FILES; do
         [ -n "$f" ] || continue
+        case "$f" in
+            README.md|*README.md) continue ;;   # maintained locally; never carried as a patch
+        esac
         # Number: reuse an existing patch's prefix for this file, otherwise append
         # after the highest existing number. Only consume a new number once a patch
         # is actually emitted (see below), so skipped files leave no gap in the run.

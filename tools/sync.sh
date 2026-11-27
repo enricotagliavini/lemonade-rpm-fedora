@@ -45,9 +45,11 @@ REPORT_FILE="tools/.sync-failure.json"     # structured failure report location
 # Explicit list of the dist-git files materialized from upstream and committed.
 # materialize_root() itself uses `git ls-files`, so it always reflects whatever
 # upstream tracks; this list is only used for the commit stage so stray files
-# are never included by accident.
+# are never included by accident. README.md is intentionally excluded here (and
+# from materialize_root) because this fork maintains its own root README rather
+# than carrying upstream's — syncing would overwrite our local copy every run.
 DISTGIT_FILES=(
-    ".gitignore" "README.md" "lemonade.spec"
+    ".gitignore" "lemonade.spec"
 )
 
 # NEW_POINTER records where the submodule advanced to. It is consumed by both
@@ -151,6 +153,9 @@ materialize_root() {
     LOG "materializing root from upstream tracked files"
     while IFS= read -r f; do
         [ -n "$f" ] || continue
+        case "$f" in
+            README.md|*README.md) continue ;;   # maintained locally; never copied from upstream
+        esac
         mode="$(git -C "$UPSTREAM_PATH" ls-files --stage -- "$f" | awk '{print $1}')"
         case "$mode" in
             160000) continue ;;   # nested submodule: opaque boundary, not a real file
