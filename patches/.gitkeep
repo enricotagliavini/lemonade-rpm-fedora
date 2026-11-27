@@ -1,0 +1,2 @@
+# Keeps the (initially empty) patches/ directory tracked in git.
+# Real layered patches are added here as <NNNN>-<file>.diff once changes exist.

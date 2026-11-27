@@ -1,0 +1,4 @@
+[submodule "original-sources"]
+	path = original-sources
+	url = https://github.com/abn/lemonade-rpm.git
+	branch = main

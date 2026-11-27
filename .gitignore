@@ -1,0 +1,6 @@
+output/
+*.tar.gz
+results_lemonade-rpm/
+tools/.sync-failure.json
+tools/.sync/
+*.swp
