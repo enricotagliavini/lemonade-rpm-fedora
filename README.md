@@ -7,6 +7,8 @@ This repository holds a **layered** RPM build tree for Lemonade. It mirrors the
 upstream [`abn/lemonade-rpm`](https://github.com/abn/lemonade-rpm) packaging while
 carrying our own changes as small, reviewable patches instead of editing the base package in place.
 
+A **special thanks** to Arun Babu Neelicattu for creating and maintaing the lemonade-rpm repository.
+
 ## What is Lemonade?
 
 A fast, easy-to-run local LLM server with a tidy API. See the
@@ -32,30 +34,16 @@ are explicit patches, the base package stays identical to upstream and every cha
 | `tools/sync.sh` | Fetch upstream, re-materialize the tree, apply patches, commit the delta. |
 | `tools/regen-patch.sh` | Regenerate a patch after `sync.sh` reports one stale. |
 
-## Install (end users)
-
-Install from the [Copr repository](https://copr.fedorainfracloud.org/coprs/abn/lemonade/):
-
-```bash
-sudo dnf copr enable abn/lemonade
-sudo dnf install lemonade
-```
-
-You can also install components independently (see the upstream README for the full list).
 
 ## Build locally
 
 RPMs are built with tito inside the rpmbuilder container:
 
 ```bash
-podman run -d --rm -i --name rpmbuilder-lemonade \
-  -v "${PWD}:/sources:z" quay.io/abn/rpmbuilder:fedora-44 sleep infinity
-podman exec rpmbuilder-lemonade rpmbuilder
+fedpkg --release f44 mockbuild --enable-network
 ```
 
-RPMs land in `/output` inside the container.
-
-## Contribute a change
+## Change carry-over workflow
 
 Edit the file in the working tree, then record it as a patch so `sync.sh` can carry it over:
 
