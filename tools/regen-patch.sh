@@ -173,12 +173,14 @@ tracked_files() {
             *)      continue ;;
         esac
         path="${line#*$'\t'}"
-        # Exclude directories this fork keeps as plain local dirs rather than
-        # carrying over from upstream: `.agents/` (its bundled skill doesn't
-        # apply here) and `.tito/` (repo management handled elsewhere). They live
-        # in the upstream index but must never enter the baseline nor become a patch.
+        # Exclude things this fork keeps locally rather than carrying over from
+        # upstream: the `.agents/` and `.tito/` directories above (their repo
+        # lives here / is managed by tito), plus `.gitmodules`, which names THIS
+        # repo's own submodule ("original-sources") and therefore can never match
+        # any upstream version. Like the others it must never enter the baseline
+        # nor become a patch (see tools/sync.sh materialize_root for parity).
         case "$path" in
-            .agents/*|.agents|.tito/*|.tito) continue ;;
+            .agents/*|.agents|.tito/*|.tito|.gitmodules) continue ;;
         esac
         printf '%s\n' "$path"
     done < <(git -C "$UPSTREAM_PATH" ls-files --stage)
@@ -281,7 +283,9 @@ emit_patches() {
         if out="$(gen_patch_for "$f" "$out_dir" "$num" "$baseline")"; then
             generated+=("$out")
             generated_files+=("$f")
-            [ -z "$existing" ] && next_num=$((next_num + 1))
+            if [ -z "$existing" ]; then
+                next_num=$((next_num + 1))
+            fi
         fi
     done
 }
@@ -342,17 +346,37 @@ ensure_submodule_ready() {
 main() {
     parse_args "$@"
     ensure_submodule_ready
-    if [ "$REGEN_ALL" = 0 ]; then
-        [ -n "$PATCH" ] || usage
-        [ -f "$PATCH" ] || die "no such patch: $PATCH"
-    fi
-
     # Files carried over as patches = every regular file tracked in the pristine
     # submodule. Deriving this from the submodule (not the patch headers) lets a
     # patch freely gain or lose files on regen; gitlinks are excluded via
-    # tracked_files().
+    # tracked_files(). Computed up front so we can validate an explicitly-named
+    # target (below) against the set of files we actually manage.
     TARGET_FILES="$(tracked_files)"
     [ -n "$TARGET_FILES" ] || die "no tracked files in $UPSTREAM_PATH — nothing to diff."
+
+    if [ "$REGEN_ALL" = 0 ]; then
+        [ -n "$PATCH" ] || usage
+        # Naming a patch that does not exist yet is how the FIRST patch for a file
+        # is created (the common case: your first divergence from upstream). The
+        # emit logic below assigns a fresh number for exactly this situation, so we
+        # must not reject it here. But the name still has to refer to a real
+        # tracked file, otherwise reject clearly instead of silently regenerating
+        # unrelated patches.
+        local patch_stem="" tf matched=0
+        # Reduce the argument to the bare tracked-file path so it can be matched
+        # against tracked_files(). Patches are named "<NNNN>-<file>.diff", mirroring
+        # patch_num_for_file(): drop any directory prefix, then the "NNNN-" number,
+        # then the ".diff" suffix (e.g. "patches/0001-lemonade.spec.diff" ->
+        # "lemonade.spec").
+        patch_stem="${PATCH##*/}"
+        patch_stem="${patch_stem%.diff}"
+        patch_stem="${patch_stem#*-}"
+        while IFS= read -r tf; do
+            [ "$tf" = "$patch_stem" ] && { matched=1; break; }
+        done <<< "$TARGET_FILES"
+        [ "$matched" = 1 ] || \
+            die "cannot create a patch for '$patch_stem': it is not a tracked file in $UPSTREAM_PATH."
+    fi
 
     # Where regenerated patches land: default is patches/ (each file rewrites its
     # own existing patch in place); --to <dir> stages them elsewhere for inspection.
@@ -390,7 +414,16 @@ main() {
     emit_patches "$OUT_DIR" "$BASELINE"
 
     if [ "${#generated[@]}" -eq 0 ]; then
-        echo "regen-patch.sh: WARNING — no differing files: your edited working tree matches the pre-patch baseline (nothing to regenerate)." >&2
+        if [ "$REGEN_ALL" = 1 ]; then
+            # Refresh mode rewrites EXISTING patches only; files with no patch yet
+            # are skipped even when they differ. So an uncommitted change is not
+            # captured yet — tell the user how to create the first patch explicitly
+            # rather than claiming there is nothing to regenerate.
+            echo "regen-patch.sh: note — new patches must be created explicitly; to capture your changes, name the target:" >&2
+            echo "    ./tools/regen-patch.sh patches/0001-lemonade.spec.diff" >&2
+        else
+            echo "regen-patch.sh: WARNING — nothing to regenerate: your working tree matches the pre-patch baseline." >&2
+        fi
         exit 0
     fi
 
