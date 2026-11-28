@@ -249,6 +249,18 @@ gen_patch_for() {
     printf '%s' "$out"
 }
 
+# Return 0 (true) when <base>/<f> differs from the working-tree copy of <f>, or
+# non-zero when they are identical. Reuses the same unified-diff invocation as
+# gen_patch_for() so there is one comparison implementation; we only need to know
+# whether output was produced, hence the redirect to /dev/null. Drives the
+# "skipped" notice below so an unmodified tracked file that simply has no patch
+# yet is never reported as needing one. Sets no persistent state.
+file_differs_from_baseline() {
+    local f="$1" base="$2" rc=0
+    diff -u -L "a/$f" -L "b/$f" "$base/$f" "$ROOT_DIR/$f" >/dev/null 2>&1 || rc=$?
+    [ "$rc" -eq 1 ]
+}
+
 # Iterate every tracked file, assign each its patch number, and emit one patch
 # per differing file. Collected patch paths go into the global `generated`
 # array, which main reads back. Numbering happens here in the running shell (not
@@ -275,7 +287,12 @@ emit_patches() {
             # (single-target) path. The no-argument regen-all path refreshes
             # existing patches only; new patches must be added explicitly.
             if [ "$REGEN_ALL" = 1 ]; then
-                skipped_new=$((skipped_new + 1))
+                # Only count files that ACTUALLY differ from pristine upstream;
+                # an unmodified tracked file without a patch yet (e.g. .gitignore)
+                # must not be reported as needing an explicit first patch.
+                if file_differs_from_baseline "$f" "$baseline"; then
+                    skipped_new=$((skipped_new + 1))
+                fi
                 continue
             fi
             num="$(printf '%04d' "$next_num")"
